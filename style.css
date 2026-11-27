@@ -24,3 +24,18 @@
 .feedback legend { font-weight: 700; padding: 0 8px 0 0; }
 
 .feedback label[hidden] { display: none; }
+
+.choose input[type=checkbox] { flex: none; margin: 0; accent-color: var(--nav); }
+.practice-setup, .feedback-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 8px 12px;
+}
+.feedback-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.75rem), 1fr)); }
+.practice-setup label, .feedback-controls label { min-width: 0; margin: 0; }
+#fields select, #fields input[type=text], #fields textarea { margin-top: 4px; }
+#fields input[type=text]:not([value]):placeholder-shown,
+#fields textarea:placeholder-shown { background: #f7f7fa; }
+#fields textarea:focus, #fields input[type=text]:focus { background: #fff; }
+.language-options { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 12px; }
+.language-options summary { cursor: pointer; font-weight: 600; }

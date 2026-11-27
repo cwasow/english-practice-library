@@ -14,7 +14,55 @@ const compatibleFields = [
  {key:'grammarFocus',label:'Grammar focus (optional)', type:'text', initial:''},
  {key:'vocabularyFocus',label:'Vocabulary I’d like to include (optional)', type:'textarea', initial:''}
 ];
+const readingPractices = new Map([
+ ['REA-01', 'Set a purpose for skimming before showing the passage. Ask me to identify the overall message. Ask which part of the text supports my answer.'],
+ ['REA-02', 'Give me a specific fact to find, such as a date, place or condition. Ask where I found it and how the nearby wording confirms it.'],
+ ['REA-03', 'Ask about a supporting detail or a relationship between details. Ask me to explain the answer using evidence from the passage.'],
+ ['REA-04', 'Ask what the text suggests without stating directly. Ask which clues support my inference and accept other plausible interpretations.']
+]);
+const readingSkills = new Map([
+ ['REA-09', 'Choose an unfamiliar word whose meaning I can infer from the text. Ask me to suggest a meaning and name my clues before you explain it.'],
+ ['REA-05', 'Ask how a paragraph or section contributes to the structure of the whole text. Ask for a reason.'],
+ ['REA-06', 'Pick a reference word, connector or link between ideas. Ask what it refers to or how it connects the ideas.'],
+ ['REA-07', 'Ask me to infer the writer’s purpose or opinion and support it with wording from the text. Distinguish the writer from any quoted speaker.'],
+ ['REA-08', 'Ask me to identify a claim and its supporting evidence, then evaluate how well the evidence supports it.']
+]);
+const noReadingFocus = 'No extra focus';
 let id,activity,values;
+
+function hasReadingChoices() {
+ return readingPractices.has(id) || readingSkills.has(id);
+}
+
+function renderReadingChoices(parent) {
+ for (const key of readingPractices.keys()) {
+  const label = document.createElement('label');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = values.readingPractices.includes(key);
+  checkbox.onchange = () => {
+   values.readingPractices = checkbox.checked
+    ? [...values.readingPractices, key]
+    : values.readingPractices.filter(practice => practice !== key);
+   update();
+  };
+  label.append(checkbox, library[key].title);
+  parent.append(label);
+ }
+}
+
+function readingPrompt() {
+ const selected = [...readingPractices].filter(([key]) => values.readingPractices.includes(key));
+ const steps = selected.map(([key, instruction]) => library[key].title + ' — ' + instruction);
+ const focus = readingSkills.get(values.readingSkill);
+ if (focus) steps.push('Extra focus: ' + library[values.readingSkill].title + ' — ' + focus);
+ return [
+  'Help me understand a reading passage in English. Use one passage for all selected practices. If you create the passage, make it suitable for my level and all selected practices. If I provide the passage and it cannot support a selected practice, tell me why and ask before replacing it.',
+  'Set the first reading purpose before showing a generated passage. Work through the following practices in order. Give me one question or task at a time and wait for my answer. Leave the passage available to refer to. Give feedback based on the text and let me try again when useful.',
+  steps.join('\n')
+ ].join('\n\n');
+}
+
 
 function feedbackFields() {
  const canSpeak = activity.area === 'Speaking' || values.output === 'Speak aloud';
@@ -50,6 +98,13 @@ function openActivity(key,saved={}){
  for(const f of activity.fields)values[f.key]=saved[f.key]??defaults[f.key]??f.initial;
  for (const f of feedbackOptions) values['feedback-' + f.key] = feedbackValue(f, saved);
  for (const f of compatibleFields) values[f.key] = '';
+ if (hasReadingChoices()) {
+  const savedPractices = Array.isArray(saved.readingPractices)
+   ? [...readingPractices.keys()].filter(key => saved.readingPractices.includes(key))
+   : [];
+  values.readingPractices = savedPractices.length ? savedPractices : [readingPractices.has(id) ? id : 'REA-01'];
+  values.readingSkill = (saved.readingSkill === '' || readingSkills.has(saved.readingSkill)) ? saved.readingSkill : readingSkills.has(id) ? id : '';
+ }
  history.replaceState(null,'','#'+id);render();
 }
 function render(){
@@ -64,12 +119,26 @@ function render(){
   const group = rows.filter(([,a]) => a.goal === goal);
   radioChoice($('goals'), goal, goal === activity.goal, () => openActivity(group[0][0]));
   if (goal === activity.goal) {
+   if (hasReadingChoices()) {
+    renderReadingChoices($('activities'));
+    continue;
+   }
    for (const [key, practice] of group) {
     radioChoice($('activities'), practice.title, key === id, () => openActivity(key));
    }
   }
  }
  const fields = activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair');
+ const form = $('fields');
+ const setup = document.createElement('div');
+ setup.className = 'practice-setup';
+ form.append(setup);
+ const language = document.createElement('details');
+ language.className = 'language-options';
+ language.open = Boolean(values.grammarFocus || values.vocabularyFocus);
+ const languageSummary = document.createElement('summary');
+ languageSummary.textContent = 'Grammar and vocabulary (optional)';
+ language.append(languageSummary);
  for (const f of [...fields, ...compatibleFields]) {
   const label=document.createElement('label');label.textContent=f.label;
   const control=document.createElement(f.type==='text'||f.type==='checkbox'?'input':f.type);
@@ -77,16 +146,32 @@ function render(){
   if(control.tagName==='INPUT')control.type=f.type;
   control.value=values[f.key];control.checked=values[f.key]==='On';label.append(control);label.dataset.key=f.key;
   control.oninput=()=>{values[f.key]=f.type==='checkbox'?(control.checked?'On':'Off'):control.value;update()};
-  $('fields').append(label);
+  if (f.type === 'textarea' || f.type === 'text') control.placeholder = ' ';
+  const isLanguage = compatibleFields.includes(f);
+  if (f.key === 'level' || f.key === 'source') setup.append(label);
+  else if (isLanguage) language.append(label);
+  else form.append(label);
  }
+ if (hasReadingChoices()) {
+  const options = [noReadingFocus, ...[...readingSkills.keys()].map(key => library[key].title)];
+  appendSelect(form, 'I also want to focus on… (optional)', options,
+   values.readingSkill ? library[values.readingSkill].title : noReadingFocus, selection => {
+    values.readingSkill = [...readingSkills.keys()].find(key => library[key].title === selection) || '';
+    update();
+   });
+ }
+ form.append(language);
  const feedback = document.createElement('fieldset');
  feedback.className = 'feedback';
  const legend = document.createElement('legend');
  legend.textContent = 'Feedback';
  feedback.append(legend);
+ const feedbackGrid = document.createElement('div');
+ feedbackGrid.className = 'feedback-controls';
+ feedback.append(feedbackGrid);
  for (const field of feedbackOptions) {
   const key = 'feedback-' + field.key;
-  appendSelect(feedback, field.label, field.options, values[key], value => {
+  appendSelect(feedbackGrid, field.label, field.options, values[key], value => {
    values[key] = value;
    update();
   }).id = key;
@@ -95,7 +180,10 @@ function render(){
  $('star').textContent=favourites[id]?'★ Saved':'☆ Save favourite';update();
 }
 function update(){
- const parts=[activity.base],missing=[];
+ const reading = hasReadingChoices();
+ const parts = [reading ? readingPrompt() : activity.base];
+ const missing = [];
+ const needsPractice = reading && values.readingPractices.length === 0;
  for(const f of activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair')){
   const [key,expected]=f.when.split(' = ');const visible=f.when==='Always'||values[key]===expected;
   const label=$('fields').querySelector('[data-key="'+f.key+'"]');label.hidden=!visible;label.style.display=visible?'':'none';
@@ -116,12 +204,34 @@ function update(){
  }
  parts.push('Use these preferences whenever you give feedback on my performance, including when the activity suggests a different feedback style. Keep the practice format and any steps needed to help me complete the task.\n' +
   activeFeedback.map(field => field.instructions[field.options.indexOf(values['feedback-' + field.key])]).join(' '));
- $('preview').textContent=parts.join('\n\n');$('copy').disabled=!!missing.length;
- $('status').textContent=missing.length?'Complete this field to copy your prompt: '+missing[0]:'Ready to copy';
+ $('preview').textContent = needsPractice ? '' : parts.join('\n\n');
+ $('copy').disabled = needsPractice || missing.length > 0;
+ $('star').disabled = needsPractice;
+ $('status').textContent = needsPractice ? 'Choose at least one reading practice.'
+  : missing.length ? 'Complete this field to copy your prompt: ' + missing[0] : 'Ready to copy';
  $('next').textContent=values.mode==='Record myself'?'Copy the prompt into your AI chat. Open your recorder, speak aloud and listen back before responding.':activity.launch;
 }
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('preview').textContent);$('status').textContent='Copied to clipboard'}catch{const r=document.createRange();r.selectNodeContents($('preview'));getSelection().removeAllRanges();getSelection().addRange(r);$('status').textContent='Prompt selected. Use your device’s Copy command.'}};
-$('star').onclick=()=>{if(favourites[id])delete favourites[id];else favourites[id]=Object.fromEntries(activity.fields.filter(f=>['checkbox','select'].includes(f.type)).map(f=>[f.key,values[f.key]]).concat(feedbackFields().map(f=>['feedback-'+f.key,values['feedback-'+f.key]])));save('english-favourites',favourites);render()};
+$('star').onclick = () => {
+ if (favourites[id]) {
+  delete favourites[id];
+ } else {
+  const saved = Object.fromEntries(activity.fields
+   .filter(f => f.type === 'checkbox' || f.type === 'select')
+   .map(f => [f.key, values[f.key]]));
+  for (const field of feedbackFields()) {
+   const key = 'feedback-' + field.key;
+   saved[key] = values[key];
+  }
+  if (hasReadingChoices()) {
+   saved.readingPractices = [...values.readingPractices];
+   saved.readingSkill = values.readingSkill;
+  }
+  favourites[id] = saved;
+ }
+ save('english-favourites', favourites);
+ render();
+};
 function modal(title){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren();document.querySelector('dialog').showModal()}
 $('favs').onclick=()=>{modal('Favourites');const ids=Object.keys(favourites).filter(k=>library[k]);if(!ids.length)$('dialogBody').textContent='Save an activity using ☆ Save favourite.';for(const k of ids)button($('dialogBody'),library[k].area+' · '+library[k].title,()=>{openActivity(k,favourites[k]);document.querySelector('dialog').close()})};
 function appendSelect(parent, text, options, value, onChange) {
