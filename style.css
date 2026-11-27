@@ -22,3 +22,5 @@
 .choose input[type=radio] { flex: none; margin: 0; accent-color: var(--nav); }
 .feedback { border: 0; border-top: 1px solid var(--line); padding: 10px 0 0; margin: 20px 0 0; }
 .feedback legend { font-weight: 700; padding: 0 8px 0 0; }
+
+.feedback label[hidden] { display: none; }
