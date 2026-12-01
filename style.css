@@ -39,3 +39,21 @@
 #fields textarea:focus, #fields input[type=text]:focus { background: #fff; }
 .language-options { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 12px; }
 .language-options summary { cursor: pointer; font-weight: 600; }
+
+#fields label[hidden] { display: none; }
+.speaking-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 4px 12px;
+}
+.speaking-options label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 3px 0;
+}
+.speaking-options input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--nav);
+}

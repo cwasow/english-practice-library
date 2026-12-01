@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id);
-const entries=Object.entries(library);
+library[speakingPartner.id] = speakingPartner;
+const entries = [[speakingPartner.id, speakingPartner], ...Object.entries(library).filter(([key]) => key !== speakingPartner.id)];
 const unique=list=>[...new Set(list)];
 function load(key){try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
@@ -105,6 +106,7 @@ function openActivity(key,saved={}){
   values.readingPractices = savedPractices.length ? savedPractices : [readingPractices.has(id) ? id : 'REA-01'];
   values.readingSkill = (saved.readingSkill === '' || readingSkills.has(saved.readingSkill)) ? saved.readingSkill : readingSkills.has(id) ? id : '';
  }
+ if (id === speakingPartner.id) values = speakingPreferences(saved, defaults.level);
  history.replaceState(null,'','#'+id);render();
 }
 function render(){
@@ -127,6 +129,12 @@ function render(){
     radioChoice($('activities'), practice.title, key === id, () => openActivity(key));
    }
   }
+ }
+ $('star').textContent = favourites[id] ? '★ Saved' : '☆ Save favourite';
+ if (id === speakingPartner.id) {
+  renderSpeakingChecklist($('fields'), values, update);
+  update();
+  return;
  }
  const fields = activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair');
  const form = $('fields');
@@ -177,9 +185,18 @@ function render(){
   }).id = key;
  }
  $('fields').append(feedback);
- $('star').textContent=favourites[id]?'★ Saved':'☆ Save favourite';update();
+ update();
 }
 function update(){
+ if (id === speakingPartner.id) {
+  const missing = speakingMissing(values);
+  $('preview').textContent = missing ? '' : speakingPartnerPrompt(values);
+  $('copy').disabled = Boolean(missing);
+  $('star').disabled = Boolean(missing);
+  $('status').textContent = missing || 'Ready to copy';
+  $('next').textContent = speakingPartner.launch;
+  return;
+ }
  const reading = hasReadingChoices();
  const parts = [reading ? readingPrompt() : activity.base];
  const missing = [];
@@ -215,6 +232,9 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('preview')
 $('star').onclick = () => {
  if (favourites[id]) {
   delete favourites[id];
+ } else if (id === speakingPartner.id) {
+  const {language, topic, ...saved} = values;
+  favourites[id] = saved;
  } else {
   const saved = Object.fromEntries(activity.fields
    .filter(f => f.type === 'checkbox' || f.type === 'select')
