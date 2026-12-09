@@ -1,6 +1,11 @@
 const $=id=>document.getElementById(id);
 library[speakingPartner.id] = speakingPartner;
-const entries = [[speakingPartner.id, speakingPartner], ...Object.entries(library).filter(([key]) => key !== speakingPartner.id)];
+const entries = [
+ [speakingPartner.id, speakingPartner],
+ ...Object.entries(library).filter(([key]) => key !== speakingPartner.id)
+  .flatMap(([key, item]) => key === 'WRI-11' ? Object.entries(writingFeedbackActivities) : [[key, item]])
+];
+Object.assign(library, writingFeedbackActivities);
 const unique=list=>[...new Set(list)];
 function load(key){try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
@@ -95,8 +100,9 @@ function button(parent,text,action,selected=false,cls=''){
  const b=document.createElement('button');b.textContent=text;b.onclick=action;b.className=cls;b.setAttribute('aria-pressed',selected);parent.append(b);return b;
 }
 function openActivity(key,saved={}){
+ const previous = activity?.writingChallenge && library[key]?.writingChallenge ? values : {};
  id=Object.hasOwn(library,key)?key:'REA-11';activity=library[id];values={};
- for(const f of activity.fields)values[f.key]=saved[f.key]??defaults[f.key]??f.initial;
+ for(const f of activity.fields)values[f.key]=saved[f.key]??previous[f.key]??defaults[f.key]??f.initial;
  for (const f of feedbackOptions) values['feedback-' + f.key] = feedbackValue(f, saved);
  for (const f of compatibleFields) values[f.key] = '';
  if (hasReadingChoices()) {
@@ -147,7 +153,7 @@ function render(){
  const languageSummary = document.createElement('summary');
  languageSummary.textContent = 'Grammar and vocabulary (optional)';
  language.append(languageSummary);
- for (const f of [...fields, ...compatibleFields]) {
+ for (const f of activity.writingChallenge ? fields : [...fields, ...compatibleFields]) {
   const label=document.createElement('label');label.textContent=f.label;
   const control=document.createElement(f.type==='text'||f.type==='checkbox'?'input':f.type);
   if(f.type==='select')for(const o of f.options)control.add(new Option(o,o));
@@ -159,6 +165,10 @@ function render(){
   if (f.key === 'level' || f.key === 'source') setup.append(label);
   else if (isLanguage) language.append(label);
   else form.append(label);
+ }
+ if (activity.writingChallenge) {
+  update();
+  return;
  }
  if (hasReadingChoices()) {
   const options = [noReadingFocus, ...[...readingSkills.keys()].map(key => library[key].title)];
@@ -207,6 +217,14 @@ function update(){
   if(!visible){values[f.key]=f.initial;label.lastChild.value=f.initial;continue}
   const value=String(values[f.key]).trim();if(!value&&f.required)missing.push(f.label);
   if(value)parts.push(f.bind.replace('{value}',()=>value));
+ }
+ if (activity.writingChallenge) {
+  $('preview').textContent = parts.join('\n\n');
+  $('copy').disabled = missing.length > 0;
+  $('star').disabled = false;
+  $('status').textContent = missing.length ? 'Complete this field to copy your prompt: ' + missing[0] : 'Ready to copy';
+  $('next').textContent = writingFeedbackInstructions(values.source);
+  return;
  }
  const grammar = values.grammarFocus.trim();
  const vocabulary = values.vocabularyFocus.trim();
