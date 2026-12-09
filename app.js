@@ -226,7 +226,12 @@ function update(){
  }
  const reading = hasReadingChoices();
  const parts = [reading ? readingPrompt() : activity.base];
- if (id === 'WRI-11') parts.push(draftFeedbackApproach(values.approach));
+ if (id === 'WRI-11') {
+  const approach = draftFeedbackApproach(values);
+  if (approach) parts.push(approach);
+  const followUp = writingFollowUps[values.followUp];
+  if (followUp) parts.push(followUp);
+ }
  const missing = [];
  const needsPractice = reading && values.readingPractices.length === 0;
  for(const f of activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair')){
@@ -235,7 +240,7 @@ function update(){
   const label=$('fields').querySelector('[data-key="'+f.key+'"]');label.hidden=!visible;label.style.display=visible?'':'none';
   if(!visible){if(!activity.writingChallenge){values[f.key]=f.initial;label.lastChild.value=f.initial}continue}
   const value=String(values[f.key]).trim();if(!value&&f.required)missing.push(f.label);
-  if (f.bind && value && (!f.group || value === 'On') &&
+  if (f.bind && value && f.group !== 'suggestions' &&
       !(['focusArea', 'question', 'format'].includes(f.key) && value === 'Other') &&
       !(f.key === 'focusDetail' && !values.focusArea)) parts.push(f.bind.replace('{value}',()=>value));
  }
@@ -250,7 +255,7 @@ function update(){
   $('copy').disabled = missing.length > 0;
   $('star').disabled = false;
   $('status').textContent = missing.length ? 'Complete this field to copy your prompt: ' + missing[0] : 'Ready to copy';
-  $('next').textContent = writingFeedbackInstructions(id, values.source);
+  $('next').textContent = writingFeedbackInstructions(id, values.source, values.followUp);
   return;
  }
  const grammar = values.grammarFocus.trim();

@@ -1,6 +1,12 @@
 const hintFirst = 'Let me try a revision first';
 const suggestionsFirst = 'Show me suggestions first';
 const attachDraft = 'Attach my draft in the AI chat';
+const writingFollowUps = {
+ 'No extra follow-up': '',
+ 'Check my revision': 'After the initial feedback, ask me to revise the relevant part myself. Wait for my revision, then briefly check how it addresses my focus.',
+ 'Give me a new practice task': 'After the initial feedback, give me a short new writing task on a different topic that practises the same focus. Wait for my answer before giving feedback.',
+ 'Check my revision, then give me a new task': 'After the initial feedback, ask me to revise the relevant part myself. Wait and briefly check my revision. Then give me a short new writing task on a different topic that practises the same focus. Wait for my answer before giving feedback.'
+};
 
 const writingFeedbackPrompts = {
  'WRI-11': [
@@ -59,7 +65,9 @@ const writingFeedbackActivities = {
     {required: true, when: 'source = Paste my draft here'}),
    writingField('approach', 'How would I like to start?', 'select', '',
     {initial: hintFirst, options: [hintFirst, suggestionsFirst]}),
-   ...writingSuggestionFields
+   ...writingSuggestionFields,
+   writingField('followUp', 'What follow-up would I like? (optional)', 'select', '',
+    {initial: 'No extra follow-up', options: Object.keys(writingFollowUps)})
   ]
  },
  'WRI-12': {
@@ -101,17 +109,25 @@ const previousWritingOptions = {
  'WRI-FEEDBACK-COMPARE': 'rewrite', 'WRI-FEEDBACK-CHECK': 'changes', 'WRI-FEEDBACK-APPLY': 'explain'
 };
 
-function draftFeedbackApproach(approach) {
- return approach === hintFirst
-  ? 'Give me one short hint or question, ask me to revise and wait. Check my revision and help me try again. Offer a model or correction only after my attempt and if I ask for it.'
-  : 'Give only the types of suggestions selected below. If both a rewrite and specific changes are selected, keep the list of changes short and tie them to the rewrite. Ask me to compare or assess what you showed me, then revise the relevant part myself. Wait for my revision and comment briefly on how it addresses my focus.';
+function draftFeedbackApproach(values) {
+ if (values.approach === hintFirst) {
+  return 'Give me one short hint or question, ask me to revise and wait. Offer a model or correction only after my attempt and if I ask for it.';
+ }
+ if (values.rewrite === 'On' && values.changes === 'On') {
+  const explanation = values.explain === 'On' ? ' Briefly explain why one change helps.' : '';
+  return 'Show me a clearer version of the relevant passage. Then show up to three specific changes you made in that version. Quote the original wording and the replacement.' + explanation;
+ }
+ return writingSuggestionFields
+  .filter(field => values[field.key] === 'On')
+  .map(field => field.bind)
+  .join(' ');
 }
 
-function writingFeedbackInstructions(id, source) {
+function writingFeedbackInstructions(id, source, followUp) {
  if (id === 'WRI-12') return 'Copy the prompt into a new AI chat. Check your understanding of the feedback and decide what to change.';
  if (id === 'WRI-FEEDBACK-PRACTISE') return 'Copy the prompt into a new AI chat. Try the new writing task and use the feedback to try again.';
  const delivery = source === attachDraft
   ? 'Copy the prompt into a new AI chat and attach your original draft before sending.'
   : 'Copy the prompt into a new AI chat and send it with your draft included.';
- return delivery + ' Use the feedback to revise your draft.';
+ return writingFollowUps[followUp] ? delivery + ' Follow the steps in your prompt.' : delivery;
 }
