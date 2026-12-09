@@ -66,3 +66,11 @@
   margin: 7px 0;
 }
 .writing-suggestions input { accent-color: var(--nav); }
+
+.required-note { margin: 0 0 12px; font-size: .85rem; }
+.required-mark { color: #655b83; }
+.focus-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: -5px 0 12px; }
+.focus-chips:empty { display: none; }
+.focus-chips button { padding: 3px 9px; background: var(--tint); border: 1px solid var(--line); font-size: .875rem; }
+.focus-chips button:hover { border-color: var(--accent); }
+.writing-suggestions { margin-top: 10px; }

@@ -10,15 +10,15 @@ const writingFollowUps = {
 
 const writingFeedbackPrompts = {
  'WRI-11': [
-  'Help me improve one part of my draft. Use my writing task and chosen focus to select a relevant passage. Keep my meaning, facts and experiences. If my draft is attached, wait until you have it.'
+  'Help me improve one part of my draft. Use my writing task and chosen focus areas to select a relevant passage. Keep my meaning, facts and experiences. If my draft is attached, wait until you have it.'
  ],
  'WRI-12': [
   'Help me understand the teacher feedback I provide. Restate it in simple English and explain what the teacher may be asking me to do. If I share an extract, connect the comment to the relevant wording. If the comment is ambiguous, say what is uncertain and suggest one question I could ask my teacher.',
   'If useful, show a short example on a different topic. Ask me to say in my own words what the comment means and name one change I could try. Wait for my response, then check my understanding and help me make the next step specific.'
  ],
  'WRI-FEEDBACK-PRACTISE': [
-  'Give me a short new writing task that targets the area I chose. Use the kind of writing I specify if I give one. Make it clear what I should write and what I should try to do well. Wait for my first attempt before showing a model answer.',
-  'Give brief feedback on my chosen focus and point to one thing I did well and one thing to try next. Ask me to revise or attempt a similar short task. Wait for my response and tell me what improved.'
+  'Give me a short new writing task that targets the areas I chose. Use the kind of writing I specify if I give one. Make it clear what I should write and what I should try to do well. Wait for my first attempt before showing a model answer.',
+  'Give brief feedback on my chosen focus areas and point to one thing I did well and one thing to try next. Ask me to revise or attempt a similar short task. Wait for my response and tell me what improved.'
  ]
 };
 
@@ -37,8 +37,8 @@ const writingLevel = writingField('level', 'My English level', 'select',
  {initial: 'Help me choose', options: ['Help me choose', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']});
 
 const writingFocusFields = [
- writingField('focusArea', 'What do I want to focus on?', 'select', 'My focus: {value}.',
-  {required: true, options: ['', ...writingFocusOptions]}),
+ writingField('focusArea', 'What do I want to focus on?', 'multi-select', 'My focus areas: {value}.',
+  {required: true, initial: [], options: writingFocusOptions}),
  writingField('focusOther', 'What else would I like to focus on?', 'text', 'My specific focus: {value}.',
   {required: true, when: 'focusArea = Other'}),
  writingField('focusDetail', 'Anything specific within this area? (optional)', 'text', 'Narrow my focus to: {value}.',

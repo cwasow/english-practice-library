@@ -113,6 +113,10 @@ function openActivity(key,saved={}){
  const previous = activity?.writingChallenge && library[key]?.writingChallenge ? values : {};
  id=Object.hasOwn(library,key)?key:'REA-11';activity=library[id];values={};
  for(const f of activity.fields)values[f.key]=saved[f.key]??previous[f.key]??defaults[f.key]??f.initial;
+ if (activity.fields.some(field => field.type === 'multi-select')) {
+  const selections = Array.isArray(values.focusArea) ? values.focusArea : [values.focusArea];
+  values.focusArea = [...new Set(selections.filter(option => writingFocusOptions.includes(option)))];
+ }
  for (const f of feedbackOptions) values['feedback-' + f.key] = feedbackValue(f, saved);
  for (const f of compatibleFields) values[f.key] = '';
  if (hasReadingChoices()) {
@@ -154,6 +158,12 @@ function render(){
  }
  const fields = activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair');
  const form = $('fields');
+ if (activity.writingChallenge) {
+  const requiredNote = document.createElement('p');
+  requiredNote.className = 'required-note';
+  requiredNote.textContent = '* Required';
+  form.append(requiredNote);
+ }
  const setup = document.createElement('div');
  setup.className = 'practice-setup';
  form.append(setup);
@@ -167,23 +177,33 @@ function render(){
  suggestions.className = 'feedback writing-suggestions';
  const suggestionsLegend = document.createElement('legend');
  suggestionsLegend.textContent = 'What would I like to see?';
+ markRequired(suggestionsLegend);
  suggestions.append(suggestionsLegend);
  for (const f of activity.writingChallenge ? fields : [...fields, ...compatibleFields]) {
+  if (f.type === 'multi-select') {
+   form.append(renderFocusSelect(f));
+   continue;
+  }
   const label=document.createElement('label');label.textContent=f.label;
+  if (activity.writingChallenge && f.required) markRequired(label);
   const control=document.createElement(f.type==='text'||f.type==='checkbox'?'input':f.type);
   if(f.type==='select')for(const o of f.options)control.add(new Option(o || (f.required ? 'Choose an option' : 'No preference'),o));
   if(control.tagName==='INPUT')control.type=f.type;
+  if (activity.writingChallenge && f.required) control.required = true;
   control.value=values[f.key];control.checked=values[f.key]==='On';label.append(control);label.dataset.key=f.key;
   control.oninput=()=>{values[f.key]=f.type==='checkbox'?(control.checked?'On':'Off'):control.value;update()};
   if (f.type === 'textarea' || f.type === 'text') control.placeholder = ' ';
   const isLanguage = compatibleFields.includes(f);
-  if (f.group === 'suggestions') suggestions.append(label);
+  if (f.group === 'suggestions') {
+   if (!suggestions.isConnected) form.append(suggestions);
+   label.prepend(control);
+   suggestions.append(label);
+  }
   else if (f.key === 'level' || f.key === 'source') setup.append(label);
   else if (isLanguage) language.append(label);
   else form.append(label);
  }
  if (activity.writingChallenge) {
-  if (fields.some(f => f.group === 'suggestions')) form.append(suggestions);
   update();
   return;
  }
@@ -236,13 +256,16 @@ function update(){
  const needsPractice = reading && values.readingPractices.length === 0;
  for(const f of activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair')){
   const [key, expected] = f.when.split(/ (?:=|!=) /);
-  const visible = f.when === 'Always' || (f.when.includes(' != ') ? values[key] !== expected : values[key] === expected);
+  const matches = Array.isArray(values[key]) ? values[key].includes(expected) : values[key] === expected;
+  const visible = f.when === 'Always' || (f.when.includes(' != ') ? !matches : matches);
   const label=$('fields').querySelector('[data-key="'+f.key+'"]');label.hidden=!visible;label.style.display=visible?'':'none';
   if(!visible){if(!activity.writingChallenge){values[f.key]=f.initial;label.lastChild.value=f.initial}continue}
-  const value=String(values[f.key]).trim();if(!value&&f.required)missing.push(f.label);
+  const selected = values[f.key];
+  const value = Array.isArray(selected) ? selected.filter(option => option !== 'Other').join(', ') : String(selected).trim();
+  if (!(Array.isArray(selected) ? selected.length : value) && f.required) missing.push(f.label);
   if (f.bind && value && f.group !== 'suggestions' &&
       !(['focusArea', 'question', 'format'].includes(f.key) && value === 'Other') &&
-      !(f.key === 'focusDetail' && !values.focusArea)) parts.push(f.bind.replace('{value}',()=>value));
+      !(f.key === 'focusDetail' && !values.focusArea?.length)) parts.push(f.bind.replace('{value}',()=>value));
  }
  if (activity.writingChallenge) {
   const suggestions = $('fields').querySelector('.writing-suggestions');
@@ -287,7 +310,7 @@ $('star').onclick = () => {
   favourites[id] = saved;
  } else {
   const saved = Object.fromEntries(activity.fields
-   .filter(f => f.type === 'checkbox' || f.type === 'select')
+   .filter(f => ['checkbox', 'select', 'multi-select'].includes(f.type))
    .map(f => [f.key, values[f.key]]));
   for (const field of feedbackFields()) {
    const key = 'feedback-' + field.key;
@@ -304,6 +327,61 @@ $('star').onclick = () => {
 };
 function modal(title){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren();document.querySelector('dialog').showModal()}
 $('favs').onclick=()=>{modal('Favourites');const ids=Object.keys(favourites).filter(k=>library[k]);if(!ids.length)$('dialogBody').textContent='Save an activity using ☆ Save favourite.';for(const k of ids)button($('dialogBody'),library[k].area+' · '+library[k].title,()=>{openActivity(k,favourites[k]);document.querySelector('dialog').close()})};
+function markRequired(label) {
+ const marker = document.createElement('span');
+ marker.className = 'required-mark';
+ marker.setAttribute('aria-hidden', 'true');
+ marker.textContent = ' *';
+ label.append(marker);
+}
+
+function renderFocusSelect(field) {
+ const group = document.createElement('div');
+ group.dataset.key = field.key;
+ const label = document.createElement('label');
+ label.textContent = field.label;
+ markRequired(label);
+ const select = document.createElement('select');
+ const chips = document.createElement('ul');
+ chips.className = 'focus-chips';
+ chips.setAttribute('aria-label', 'Selected focus areas');
+ label.append(select);
+ group.append(label, chips);
+
+ function refresh() {
+  const selected = values[field.key];
+  select.replaceChildren(new Option('Add a focus area', ''));
+  for (const option of field.options) {
+   if (!selected.includes(option)) select.add(new Option(option, option));
+  }
+  select.setAttribute('aria-required', String(selected.length === 0));
+  chips.replaceChildren();
+  for (const option of selected) {
+   const item = document.createElement('li');
+   const remove = document.createElement('button');
+   remove.type = 'button';
+   remove.setAttribute('aria-label', 'Remove ' + option);
+   remove.textContent = option + ' ×';
+   remove.onclick = () => {
+    values[field.key] = selected.filter(value => value !== option);
+    refresh();
+    select.focus();
+    update();
+   };
+   item.append(remove);
+   chips.append(item);
+  }
+ }
+ select.onchange = () => {
+  if (!select.value) return;
+  values[field.key] = [...values[field.key], select.value];
+  refresh();
+  update();
+ };
+ refresh();
+ return group;
+}
+
 function appendSelect(parent, text, options, value, onChange) {
  const label = document.createElement('label');
  const select = document.createElement('select');
