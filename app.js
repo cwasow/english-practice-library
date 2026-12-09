@@ -3,6 +3,7 @@ library[speakingPartner.id] = speakingPartner;
 const entries = [
  [speakingPartner.id, speakingPartner],
  ...Object.entries(library).filter(([key]) => key !== speakingPartner.id)
+  .filter(([key]) => key !== 'WRI-12')
   .flatMap(([key, item]) => key === 'WRI-11' ? Object.entries(writingFeedbackActivities) : [[key, item]])
 ];
 Object.assign(library, writingFeedbackActivities);
@@ -10,6 +11,11 @@ const unique=list=>[...new Set(list)];
 function load(key){try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
 const defaults=load('english-defaults'), favourites=load('english-favourites');
+for (const [oldKey, option] of Object.entries(previousWritingOptions)) {
+ if (!favourites[oldKey]) continue;
+ favourites['WRI-11'] ??= {...favourites[oldKey], approach: suggestionsFirst, [option]: 'On'};
+ delete favourites[oldKey];
+}
 const feedbackOptions = [
  {key:'tone', label:'Tone', options:['Encouraging', 'Direct'], instructions:['Use an encouraging tone and acknowledge what worked.', 'Use a direct, respectful tone and get to the point.']},
  {key:'length', label:'Length', options:['Brief', 'Detailed'], instructions:['Keep feedback brief and focus on the highest-priority point.', 'Explain why the feedback matters and illustrate it with a short example if helpful.']},
@@ -100,6 +106,10 @@ function button(parent,text,action,selected=false,cls=''){
  const b=document.createElement('button');b.textContent=text;b.onclick=action;b.className=cls;b.setAttribute('aria-pressed',selected);parent.append(b);return b;
 }
 function openActivity(key,saved={}){
+ if (Object.hasOwn(previousWritingOptions, key)) {
+  saved = {...saved, approach: suggestionsFirst, [previousWritingOptions[key]]: 'On'};
+  key = 'WRI-11';
+ }
  const previous = activity?.writingChallenge && library[key]?.writingChallenge ? values : {};
  id=Object.hasOwn(library,key)?key:'REA-11';activity=library[id];values={};
  for(const f of activity.fields)values[f.key]=saved[f.key]??previous[f.key]??defaults[f.key]??f.initial;
@@ -153,20 +163,27 @@ function render(){
  const languageSummary = document.createElement('summary');
  languageSummary.textContent = 'Grammar and vocabulary (optional)';
  language.append(languageSummary);
+ const suggestions = document.createElement('fieldset');
+ suggestions.className = 'feedback writing-suggestions';
+ const suggestionsLegend = document.createElement('legend');
+ suggestionsLegend.textContent = 'What would I like to see?';
+ suggestions.append(suggestionsLegend);
  for (const f of activity.writingChallenge ? fields : [...fields, ...compatibleFields]) {
   const label=document.createElement('label');label.textContent=f.label;
   const control=document.createElement(f.type==='text'||f.type==='checkbox'?'input':f.type);
-  if(f.type==='select')for(const o of f.options)control.add(new Option(o,o));
+  if(f.type==='select')for(const o of f.options)control.add(new Option(o || (f.required ? 'Choose an option' : 'No preference'),o));
   if(control.tagName==='INPUT')control.type=f.type;
   control.value=values[f.key];control.checked=values[f.key]==='On';label.append(control);label.dataset.key=f.key;
   control.oninput=()=>{values[f.key]=f.type==='checkbox'?(control.checked?'On':'Off'):control.value;update()};
   if (f.type === 'textarea' || f.type === 'text') control.placeholder = ' ';
   const isLanguage = compatibleFields.includes(f);
-  if (f.key === 'level' || f.key === 'source') setup.append(label);
+  if (f.group === 'suggestions') suggestions.append(label);
+  else if (f.key === 'level' || f.key === 'source') setup.append(label);
   else if (isLanguage) language.append(label);
   else form.append(label);
  }
  if (activity.writingChallenge) {
+  if (fields.some(f => f.group === 'suggestions')) form.append(suggestions);
   update();
   return;
  }
@@ -209,21 +226,31 @@ function update(){
  }
  const reading = hasReadingChoices();
  const parts = [reading ? readingPrompt() : activity.base];
+ if (id === 'WRI-11') parts.push(draftFeedbackApproach(values.approach));
  const missing = [];
  const needsPractice = reading && values.readingPractices.length === 0;
  for(const f of activity.fields.filter(f => f.key !== 'detail' && f.key !== 'repair')){
-  const [key,expected]=f.when.split(' = ');const visible=f.when==='Always'||values[key]===expected;
+  const [key, expected] = f.when.split(/ (?:=|!=) /);
+  const visible = f.when === 'Always' || (f.when.includes(' != ') ? values[key] !== expected : values[key] === expected);
   const label=$('fields').querySelector('[data-key="'+f.key+'"]');label.hidden=!visible;label.style.display=visible?'':'none';
-  if(!visible){values[f.key]=f.initial;label.lastChild.value=f.initial;continue}
+  if(!visible){if(!activity.writingChallenge){values[f.key]=f.initial;label.lastChild.value=f.initial}continue}
   const value=String(values[f.key]).trim();if(!value&&f.required)missing.push(f.label);
-  if(value)parts.push(f.bind.replace('{value}',()=>value));
+  if (f.bind && value && (!f.group || value === 'On') &&
+      !(['focusArea', 'question', 'format'].includes(f.key) && value === 'Other') &&
+      !(f.key === 'focusDetail' && !values.focusArea)) parts.push(f.bind.replace('{value}',()=>value));
  }
  if (activity.writingChallenge) {
+  const suggestions = $('fields').querySelector('.writing-suggestions');
+  const showSuggestions = values.approach === suggestionsFirst;
+  if (suggestions) suggestions.hidden = !showSuggestions;
+  if (showSuggestions && !writingSuggestionFields.some(f => values[f.key] === 'On')) {
+   missing.push('Choose at least one suggestion');
+  }
   $('preview').textContent = parts.join('\n\n');
   $('copy').disabled = missing.length > 0;
   $('star').disabled = false;
   $('status').textContent = missing.length ? 'Complete this field to copy your prompt: ' + missing[0] : 'Ready to copy';
-  $('next').textContent = writingFeedbackInstructions(values.source);
+  $('next').textContent = writingFeedbackInstructions(id, values.source);
   return;
  }
  const grammar = values.grammarFocus.trim();

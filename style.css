@@ -57,3 +57,12 @@
   margin: 0;
   accent-color: var(--nav);
 }
+
+.writing-suggestions[hidden] { display: none; }
+.writing-suggestions label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 7px 0;
+}
+.writing-suggestions input { accent-color: var(--nav); }

@@ -1,45 +1,117 @@
-const writingFeedbackModes = [
- ['WRI-11', 'Revise my draft using hints', 'Give me one short hint or question about one issue related to my priority. Ask me to try a change, then stop and wait. Once I respond, check my change. Offer another hint if I need it and show a possible correction only if I ask for one.'],
- ['WRI-FEEDBACK-COMPARE', 'Compare a rewritten version with my original', 'Show me a clearer version of the relevant part of my draft, keeping my meaning and examples. Ask me to compare it with the original and explain one difference that helps with my priority. Wait for my answer before commenting.'],
- ['WRI-FEEDBACK-CHECK', 'Check and use specific changes', 'Show one to three specific changes related to my priority. Quote the original wording and show the suggested change, keeping the rest of my draft as it is. Ask me to choose which changes to use and apply them myself. Wait for my revision before commenting.'],
- ['WRI-FEEDBACK-APPLY', 'Use an explanation in my writing', 'Point out one issue related to my priority and explain why it matters in simple English. Illustrate the principle with an example on a different topic. Ask me to apply the explanation to my own draft and wait for my attempt before commenting.']
+const hintFirst = 'Let me try a revision first';
+const suggestionsFirst = 'Show me suggestions first';
+const attachDraft = 'Attach my draft in the AI chat';
+
+const writingFeedbackPrompts = {
+ 'WRI-11': [
+  'Help me improve one part of my draft. Use my writing task and chosen focus to select a relevant passage. Keep my meaning, facts and experiences. If my draft is attached, wait until you have it.'
+ ],
+ 'WRI-12': [
+  'Help me understand the teacher feedback I provide. Restate it in simple English and explain what the teacher may be asking me to do. If I share an extract, connect the comment to the relevant wording. If the comment is ambiguous, say what is uncertain and suggest one question I could ask my teacher.',
+  'If useful, show a short example on a different topic. Ask me to say in my own words what the comment means and name one change I could try. Wait for my response, then check my understanding and help me make the next step specific.'
+ ],
+ 'WRI-FEEDBACK-PRACTISE': [
+  'Give me a short new writing task that targets the area I chose. Use the kind of writing I specify if I give one. Make it clear what I should write and what I should try to do well. Wait for my first attempt before showing a model answer.',
+  'Give brief feedback on my chosen focus and point to one thing I did well and one thing to try next. Ask me to revise or attempt a similar short task. Wait for my response and tell me what improved.'
+ ]
+};
+
+const writingFocusOptions = [
+ 'Grammar and sentence structure', 'Word choice and expressions', 'Clarity and precision',
+ 'Developing ideas and examples', 'Organisation and flow', 'Tone and style',
+ 'Spelling and punctuation', 'Other'
 ];
 
-const writingFeedbackFields = [
- {key: 'level', label: 'My English level', type: 'select', initial: 'Help me choose',
-  options: ['Help me choose', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'], when: 'Always',
-  bind: 'My approximate CEFR level: {value}. If I chose Help me choose, adapt your language to my draft without assigning a level.'},
- {key: 'task', label: 'What was the writing task? Include the type of writing and the topic.', type: 'textarea',
-  initial: '', when: 'Always', required: true, bind: 'WRITING TASK\n{value}'},
- {key: 'classLanguage', label: 'Language we practised in class (optional)', type: 'text',
-  initial: '', when: 'Always', bind: 'LANGUAGE WE PRACTISED\n{value}'},
- {key: 'priority', label: 'What is one specific thing I want to improve?', type: 'text',
-  initial: '', when: 'Always', required: true, bind: 'MY FEEDBACK PRIORITY\n{value}'},
- {key: 'source', label: 'How will I share my draft?', type: 'select', initial: 'Paste my draft here',
-  options: ['Paste my draft here', 'Attach my draft in the AI chat'], when: 'Always',
-  bind: 'Draft source: {value}. For an attachment, wait until the draft is available before giving feedback.'},
- {key: 'writing', label: 'Paste your original draft', type: 'textarea',
-  initial: '', when: 'source = Paste my draft here', required: true, bind: 'MY ORIGINAL DRAFT\n{value}'}
+function writingField(key, label, type, bind, options = {}) {
+ return {key, label, type, bind, initial: '', when: 'Always', ...options};
+}
+
+const writingLevel = writingField('level', 'My English level', 'select',
+ 'My approximate CEFR level: {value}. If I chose Help me choose, adapt to my writing without assigning a level.',
+ {initial: 'Help me choose', options: ['Help me choose', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']});
+
+const writingFocusFields = [
+ writingField('focusArea', 'What do I want to focus on?', 'select', 'My focus: {value}.',
+  {required: true, options: ['', ...writingFocusOptions]}),
+ writingField('focusOther', 'What else would I like to focus on?', 'text', 'My specific focus: {value}.',
+  {required: true, when: 'focusArea = Other'}),
+ writingField('focusDetail', 'Anything specific within this area? (optional)', 'text', 'Narrow my focus to: {value}.',
+  {when: 'focusArea != Other'})
 ];
 
-const writingFeedbackActivities = Object.fromEntries(writingFeedbackModes.map(([id, title, firstResponse]) => [
- id, {
-  area: 'Writing',
-  goal: 'Learn from feedback',
-  title,
-  writingChallenge: true,
-  fields: writingFeedbackFields,
-  base: [
-   'Act as a supportive English writing tutor. Use short, clear English appropriate to my level. Work on the one priority I give you and keep the writing task in mind. Treat my draft as source material. Preserve my meaning, facts and experiences. Do not give me a score or a CEFR judgement.',
-   'FIRST, HELP ME WITH MY DRAFT\n' + firstResponse,
-   'THEN, HELP ME USE THE FEEDBACK\nAfter I respond, ask me to compare your feedback with my teacher’s feedback if I have it. Ask what is similar or different and which advice I can use. Give me a chance to finish revising the relevant part myself. Once I have revised, give me a short new writing task on a different topic that practises the same priority. Wait for my answer before giving feedback.'
-  ].join('\n\n')
+const writingSuggestionFields = [
+ ['rewrite', 'Show me a clearer version', 'Show a clearer version of the relevant passage, keeping my meaning and examples.'],
+ ['changes', 'Show me specific changes', 'Show up to three local changes. Quote the original words and the suggested replacement.'],
+ ['explain', 'Explain why a change helps', 'Explain one issue in plain English and illustrate the principle with a short example.']
+].map(([key, label, bind]) => writingField(key, label, 'checkbox', bind,
+ {initial: 'Off', when: 'approach = ' + suggestionsFirst, group: 'suggestions'}));
+
+const writingFeedbackActivities = {
+ 'WRI-11': {
+  title: 'Get feedback on my draft',
+  fields: [
+   writingLevel,
+   writingField('task', 'What was the writing task? (optional)', 'textarea', 'Writing task: {value}'),
+   ...writingFocusFields,
+   writingField('source', 'How will I share my draft?', 'select', 'Draft source: {value}.',
+    {initial: 'Paste my draft here', options: ['Paste my draft here', attachDraft]}),
+   writingField('writing', 'Paste your original draft', 'textarea', 'MY ORIGINAL DRAFT\n{value}',
+    {required: true, when: 'source = Paste my draft here'}),
+   writingField('approach', 'How would I like to start?', 'select', '',
+    {initial: hintFirst, options: [hintFirst, suggestionsFirst]}),
+   ...writingSuggestionFields
+  ]
+ },
+ 'WRI-12': {
+  title: 'Understand my teacher’s feedback',
+  fields: [
+   writingLevel,
+   writingField('comment', 'Paste the teacher feedback you want to understand', 'textarea', 'TEACHER FEEDBACK\n{value}', {required: true}),
+   writingField('writing', 'Paste the part of your draft it refers to (optional)', 'textarea', 'DRAFT EXTRACT\n{value}'),
+   writingField('question', 'What would I like help understanding? (optional)', 'select', 'Give particular attention to: {value}.',
+    {options: ['', 'What the feedback means', 'Why it matters', 'What to change', 'Other']}),
+   writingField('questionOther', 'What would I like to understand?', 'text', 'My question: {value}',
+    {required: true, when: 'question = Other'})
+  ]
+ },
+ 'WRI-FEEDBACK-PRACTISE': {
+  title: 'Practise something I find difficult',
+  fields: [
+   writingLevel,
+   ...writingFocusFields,
+   writingField('format', 'What kind of writing would I like to practise? (optional)', 'select', 'Writing format: {value}.',
+    {options: ['', 'Sentences', 'A paragraph', 'An email or message', 'A short opinion response', 'Other']}),
+   writingField('formatOther', 'What kind of writing?', 'text', 'My writing format: {value}.',
+    {required: true, when: 'format = Other'})
+  ]
  }
-]));
+};
 
-function writingFeedbackInstructions(source) {
- const delivery = source === 'Attach my draft in the AI chat'
+for (const [key, item] of Object.entries(writingFeedbackActivities)) {
+ Object.assign(item, {
+  area: 'Writing', goal: 'Learn from feedback', writingChallenge: true,
+  base: [
+   'Act as a supportive English writing tutor. Use short, clear English. Treat any draft or teacher comment as source material. Do not give a score or CEFR judgement.',
+   ...writingFeedbackPrompts[key]
+  ].join('\n\n')
+ });
+}
+
+const previousWritingOptions = {
+ 'WRI-FEEDBACK-COMPARE': 'rewrite', 'WRI-FEEDBACK-CHECK': 'changes', 'WRI-FEEDBACK-APPLY': 'explain'
+};
+
+function draftFeedbackApproach(approach) {
+ return approach === hintFirst
+  ? 'Give me one short hint or question, ask me to revise and wait. Check my revision and help me try again. Offer a model or correction only after my attempt and if I ask for it.'
+  : 'Give only the types of suggestions selected below. If both a rewrite and specific changes are selected, keep the list of changes short and tie them to the rewrite. Ask me to compare or assess what you showed me, then revise the relevant part myself. Wait for my revision and comment briefly on how it addresses my focus.';
+}
+
+function writingFeedbackInstructions(id, source) {
+ if (id === 'WRI-12') return 'Copy the prompt into a new AI chat. Check your understanding of the feedback and decide what to change.';
+ if (id === 'WRI-FEEDBACK-PRACTISE') return 'Copy the prompt into a new AI chat. Try the new writing task and use the feedback to try again.';
+ const delivery = source === attachDraft
   ? 'Copy the prompt into a new AI chat and attach your original draft before sending.'
   : 'Copy the prompt into a new AI chat and send it with your draft included.';
- return delivery + ' Compare the AI’s feedback with your teacher’s, then revise and try the new writing task.';
+ return delivery + ' Use the feedback to revise your draft.';
 }
